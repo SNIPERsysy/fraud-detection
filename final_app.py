@@ -3,136 +3,129 @@ import io
 import urllib.request
 import streamlit as st
 
+st.set_page_config(page_title="Fraud Detection Dashboard", layout="wide")
 st.title("Fraud Detection Dashboard")
-st.write("Credit Card Fraud Analysis")
+st.write("Credit Card Fraud Detection - Kaggle Dataset")
 
-URLS = [
-    "https://raw.githubusercontent.com/dD2405/Credit-Card-Fraud-Detection/master/creditcard.csv",
-    "https://raw.githubusercontent.com/nsuroghon/credit-card-fraud-detection/master/creditcard.csv",
-    "https://storage.googleapis.com/download.tensorflow.org/data/creditcard.csv",
-]
+URL = "https://storage.googleapis.com/download.tensorflow.org/data/creditcard.csv"
 
 @st.cache_data
-def load_rows():
-    last_error = None
-    for url in URLS:
-        try:
-            with urllib.request.urlopen(url, timeout=60) as resp:
-                text = resp.read().decode('utf-8')
-            reader = csv.DictReader(io.StringIO(text))
-            rows = list(reader)
-            if rows and "Amount" in rows[0] and "Class" in rows[0]:
-                return rows
-        except Exception as e:
-            last_error = e
-            continue
-    st.error(f"Could not load dataset from internet. Error: {last_error}")
-    st.stop()
+def load_data():
+    with urllib.request.urlopen(URL) as r:
+        text = r.read().decode("utf-8")
+    reader = csv.reader(io.StringIO(text))
+    header = next(reader)
+    rows = list(reader)
+    return header, rows
 
-rows = load_rows()
-total = len(rows)
+header, rows = load_data()
+
+# rows = data only, header removed, so Row 0 = first transaction
+def get_amount(r):
+    try:
+        return float(r[-2])
+    except:
+        return 0.0
+
+def get_time(r):
+    try:
+        return float(r[0])
+    except:
+        return 0.0
 
 def is_fraud(r):
-    return str(r.get("Class","")).strip() in ("1", "1.0", "True")
+    try:
+        return float(r[-1]) == 1.0
+    except:
+        return False
 
-fraud = sum(1 for r in rows if is_fraud(r))
+total = len(rows)
+fraud_rows = [r for r in rows if is_fraud(r)]
+fraud_count = len(fraud_rows)
+normal_count = total - fraud_count
+total_lost = sum(get_amount(r) for r in fraud_rows)
+avg_fraud = total_lost / fraud_count if fraud_count > 0 else 0
+fraud_rate = (fraud_count / total * 100) if total > 0 else 0
 
-st.write(f"Total Transactions: {total}")
-st.write(f"Fraud Transactions: {fraud}")
-st.write(f"Fraud Rate: {fraud/total*100:.2f}%")
+col1, col2, col3, col4 = st.columns(4)
+col1.metric("Total Transactions", f"{total:,}")
+col2.metric("Fraud Transactions", f"{fraud_count:,}")
+col3.metric("Avg Fraud Amount", f"{avg_fraud:.2f}")
+col4.metric("Total Lost to Fraud", f"{total_lost:,.2f}")
 
-st.subheader("Average Amount")
-avg_fraud = sum(float(r["Amount"]) for r in rows if is_fraud(r)) / fraud
-avg_normal = sum(float(r["Amount"]) for r in rows if not is_fraud(r)) / (total - fraud)
-st.write(f"Avg Fraud Amount: {avg_fraud:.2f}")
-st.write(f"Avg Normal Amount: {avg_normal:.2f}")
+st.write(f"Fraud Rate: {fraud_rate:.3f}% | Normal: {normal_count:,}")
 
-st.subheader("Fraud Losses")
-total_fraud_money = sum(float(r["Amount"]) for r in rows if is_fraud(r))
-max_fraud = max(float(r["Amount"]) for r in rows if is_fraud(r))
-st.write(f"Total Lost to Fraud: {total_fraud_money:.2f}")
-st.write(f"Biggest Fraud Transaction: {max_fraud:.2f}")
+st.subheader("Transaction Amount Distribution")
+buckets = {"0-50": 0, "50-100": 0, "100-500": 0, "500-1000": 0, "1000+": 0}
+for r in rows:
+    a = get_amount(r)
+    if a < 50:
+        buckets["0-50"] += 1
+    elif a < 100:
+        buckets["50-100"] += 1
+    elif a < 500:
+        buckets["100-500"] += 1
+    elif a < 1000:
+        buckets["500-1000"] += 1
+    else:
+        buckets["1000+"] += 1
+st.bar_chart(buckets)
 
-st.subheader("Filter by Amount")
-min_amount = st.slider("Show transactions bigger than:", 0, 2000, 500)
-big = [r for r in rows if float(r["Amount"]) > min_amount]
-big_fraud = sum(1 for r in big if is_fraud(r))
-st.write(f"Transactions over {min_amount}: {len(big)}")
-st.write(f"Fraud among them: {big_fraud}")
-
-st.subheader("Fraud vs Normal Chart")
-st.markdown(f"""
-<div style="background:#e0e0e0; padding:5px; border-radius:5px;">Normal: {total-fraud} <div style="background:green; width:100%; height:20px; border-radius:5px;"></div></div><br>
-<div style="background:#e0e0e0; padding:5px; border-radius:5px;">Fraud: {fraud} <div style="background:red; width:{fraud/total*100*20:.1f}%; height:20px; border-radius:5px;"></div></div>
-""", unsafe_allow_html=True)
 st.subheader("Fraud Examples - Try These!")
 fraud_indices = [i for i, r in enumerate(rows) if is_fraud(r)][:10]
 st.write(f"Try these row numbers: {fraud_indices}")
+st.info("Copy one number from above and paste it below to test the Risk Score.")
+
 st.subheader("Check One Transaction - Risk Score")
-idx = st.number_input(f"Enter row number (0 to {total-1}):", 0, total-1, 0)
-r = rows[idx]
-amount = float(r['Amount'])
-time_val = float(r['Time'])
+idx = st.number_input("Enter Transaction Row Number", min_value=0, max_value=total-1, value=407, step=1)
 
-score = 0
-reasons = []
+if idx < len(rows):
+    r = rows[idx]
+    amount = get_amount(r)
+    t = get_time(r)
+    hour = int((t / 3600) % 24)
+    actual_fraud = is_fraud(r)
 
-if amount > 1000:
-    score += 1
-    reasons.append("Amount > 1000 - Very high amount")
-elif amount > 500:
-    score += 1
-    reasons.append("Amount > 500 - High amount")
-
-if amount > 122:
-    score += 1
-    reasons.append("Amount higher than avg fraud amount")
-
-hour = (time_val % 86400) / 3600
-if hour < 6:
-    score += 1
-    reasons.append(f"Late night transaction - Hour: {hour:.1f}")
-
-try:
-    if float(r.get('V14', 0)) < -2:
+    # Risk Score 0-6
+    score = 0
+    reasons = []
+    if amount > 1000:
         score += 1
-        reasons.append("V14 < -2 - Suspicious pattern")
-except:
-    pass
-
-try:
-    if float(r.get('V12', 0)) < -2:
+        reasons.append("High amount > 1000")
+    if amount > 500:
         score += 1
-        reasons.append("V12 < -2 - Suspicious pattern")
-except:
-    pass
-
-try:
-    if float(r.get('V10', 0)) < -2:
+        reasons.append("Amount > 500")
+    if hour >= 0 and hour <= 5:
         score += 1
-        reasons.append("V10 < -2 - Suspicious pattern")
-except:
-    pass
+        reasons.append(f"Night transaction - Hour {hour}")
+    if amount < 5:
+        score += 1
+        reasons.append("Very small amount - test transaction")
+    if amount > 100 and hour >= 0 and hour <= 5:
+        score += 1
+        reasons.append("High amount at night")
+    if amount == 0:
+        score += 1
+        reasons.append("Zero amount")
 
-st.write(f"Amount: {amount}")
-st.write(f"Time: {time_val}")
-st.write(f"Hour of day: {hour:.1f}")
-st.write(f"Risk Score: {score}/6")
-st.progress(score / 6)
+    st.write(f"**Row:** {idx}")
+    st.write(f"**Amount:** {amount}")
+    st.write(f"**Time:** {t} (Hour: {hour})")
+    st.write(f"**Risk Score:** {score}/6")
 
-if reasons:
-    st.write("Reasons:")
-    for reason in reasons:
-        st.write(f"- {reason}")
+    if score >= 4:
+        st.error("🚨 FRAUD - High Risk - Block Transaction")
+    elif score >= 2:
+        st.warning("⚠️ SUSPICIOUS - Review Manually")
+    else:
+        st.success("✅ SAFE - Low Risk")
 
-if score >= 3:
-    st.error(f"🚨 FRAUD - Risk Score: {score}/6")
-elif score >= 1:
-    st.warning(f"⚠️ SUSPICIOUS - Risk Score: {score}/6")
-else:
-    st.success(f"✅ SAFE - Risk Score: {score}/6")
+    if reasons:
+        st.write("**Why:**")
+        for x in reasons:
+            st.write(f"- {x}")
 
-if is_fraud(r):
-    st.write("Actual Label: FRAUD")
-else:
-    st.write("Actual Label: Normal")
+    if actual_fraud:
+        st.write("**Actual Label: FRAUD**")
+    else:
+        st.write("**Actual Label: Normal**")
