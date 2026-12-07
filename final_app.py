@@ -1,12 +1,36 @@
 import csv
+import io
+import urllib.request
 import streamlit as st
 
 st.title("Fraud Detection Dashboard")
 st.write("Credit Card Fraud Analysis")
 
-with open("creditcard.csv", newline='', encoding='utf-8') as f:
-    reader = csv.DictReader(f)
-    rows = list(reader)
+# تحميل البيانات من الإنترنت بدل ملف محلي
+URLS = [
+    "https://raw.githubusercontent.com/dD2405/Credit-Card-Fraud-Detection/master/creditcard.csv",
+    "https://raw.githubusercontent.com/nsuroghon/credit-card-fraud-detection/master/creditcard.csv",
+    "https://storage.googleapis.com/download.tensorflow.org/data/creditcard.csv",
+]
+
+@st.cache_data
+def load_rows():
+    last_error = None
+    for url in URLS:
+        try:
+            with urllib.request.urlopen(url, timeout=60) as resp:
+                text = resp.read().decode('utf-8')
+            reader = csv.DictReader(io.StringIO(text))
+            rows = list(reader)
+            if rows and "Amount" in rows[0] and "Class" in rows[0]:
+                return rows
+        except Exception as e:
+            last_error = e
+            continue
+    st.error(f"Could not load dataset from internet. Error: {last_error}")
+    st.stop()
+
+rows = load_rows()
 
 total = len(rows)
 def is_fraud(r):
@@ -44,7 +68,7 @@ st.markdown(f"""
 """, unsafe_allow_html=True)
 
 st.subheader("Check One Transaction")
-idx = st.number_input("Enter row number (0 to 284806):", 0, 284806, 0)
+idx = st.number_input(f"Enter row number (0 to {total-1}):", 0, total-1, 0)
 r = rows[idx]
 st.write(f"Amount: {r['Amount']}")
 st.write(f"Time: {r['Time']}")
