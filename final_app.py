@@ -65,7 +65,9 @@ st.markdown(f"""
 <div style="background:#e0e0e0; padding:5px; border-radius:5px;">Normal: {total-fraud} <div style="background:green; width:100%; height:20px; border-radius:5px;"></div></div><br>
 <div style="background:#e0e0e0; padding:5px; border-radius:5px;">Fraud: {fraud} <div style="background:red; width:{fraud/total*100*20:.1f}%; height:20px; border-radius:5px;"></div></div>
 """, unsafe_allow_html=True)
-
+st.subheader("Fraud Examples - Try These!")
+fraud_indices = [i for i, r in enumerate(rows) if is_fraud(r)][:10]
+st.write(f"Try these row numbers: {fraud_indices}")
 st.subheader("Check One Transaction - Risk Score")
 idx = st.number_input(f"Enter row number (0 to {total-1}):", 0, total-1, 0)
 r = rows[idx]
