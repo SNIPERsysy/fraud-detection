@@ -20,7 +20,6 @@ def load_data():
 
 header, rows = load_data()
 
-# rows = data only, header removed, so Row 0 = first transaction
 def get_amount(r):
     try:
         return float(r[-2])
@@ -77,7 +76,7 @@ st.write(f"Try these row numbers: {fraud_indices}")
 st.info("Copy one number from above and paste it below to test the Risk Score.")
 
 st.subheader("Check One Transaction - Risk Score")
-idx = st.number_input("Enter Transaction Row Number", min_value=0, max_value=total-1, value=407, step=1)
+idx = st.number_input("Enter Transaction Row Number", min_value=0, max_value=total-1, value=6108, step=1)
 
 if idx < len(rows):
     r = rows[idx]
@@ -86,9 +85,13 @@ if idx < len(rows):
     hour = int((t / 3600) % 24)
     actual_fraud = is_fraud(r)
 
-    # Risk Score 0-6
+    # Risk Score - Uses Amount + Time + V Features
     score = 0
     reasons = []
+    try:
+        v10 = float(r[10]); v12 = float(r[12]); v14 = float(r[14]); v17 = float(r[17])
+    except:
+        v10 = v12 = v14 = v17 = 0
     if amount > 1000:
         score += 1
         reasons.append("High amount > 1000")
@@ -101,17 +104,24 @@ if idx < len(rows):
     if amount < 5:
         score += 1
         reasons.append("Very small amount - test transaction")
-    if amount > 100 and hour >= 0 and hour <= 5:
+    if v14 < -2:
         score += 1
-        reasons.append("High amount at night")
-    if amount == 0:
+        reasons.append(f"Anomaly in V14: {v14:.2f}")
+    if v17 < -2:
         score += 1
-        reasons.append("Zero amount")
+        reasons.append(f"Anomaly in V17: {v17:.2f}")
+    if v12 < -2:
+        score += 1
+        reasons.append(f"Anomaly in V12: {v12:.2f}")
+    if v10 < -2:
+        score += 1
+        reasons.append(f"Anomaly in V10: {v10:.2f}")
 
     st.write(f"**Row:** {idx}")
     st.write(f"**Amount:** {amount}")
     st.write(f"**Time:** {t} (Hour: {hour})")
-    st.write(f"**Risk Score:** {score}/6")
+    st.write(f"**V10:** {v10:.2f} | **V12:** {v12:.2f} | **V14:** {v14:.2f} | **V17:** {v17:.2f}")
+    st.write(f"**Risk Score:** {score}/8")
 
     if score >= 4:
         st.error("🚨 FRAUD - High Risk - Block Transaction")
